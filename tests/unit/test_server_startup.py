@@ -7,13 +7,15 @@ import garmin_mcp
 from mcp.server.fastmcp import FastMCP
 
 
-def test_main_registers_tools_and_starts_stdio(monkeypatch):
+def test_main_registers_tools_and_starts_stdio(monkeypatch, tmp_path):
     """Run main() without real Garmin auth and stop before entering the server loop."""
     run_calls = []
 
     monkeypatch.delenv("GARMIN_MCP_TRANSPORT", raising=False)
     monkeypatch.delenv("GARMIN_MCP_HOST", raising=False)
     monkeypatch.delenv("GARMIN_MCP_PORT", raising=False)
+    # Logging is on by default; keep it out of the real ~/.garminconnect/logs.
+    monkeypatch.setenv("GARMIN_MCP_LOG_DIR", str(tmp_path))
     monkeypatch.setattr(garmin_mcp, "init_api", lambda _email, _password: Mock())
 
     def capture_run(self, **kwargs):
