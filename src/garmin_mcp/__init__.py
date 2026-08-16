@@ -13,6 +13,7 @@ from garminconnect import Garmin, GarminConnectAuthenticationError, GarminConnec
 
 # Import all modules
 from garmin_mcp import token_utils
+from garmin_mcp import request_logging
 from garmin_mcp import activity_management
 from garmin_mcp import health_wellness
 from garmin_mcp import user_profile
@@ -111,6 +112,7 @@ disabled_tools = _parse_tool_set(os.getenv("GARMIN_DISABLED_TOOLS"))
 
 
 _VALID_TRANSPORTS = ("stdio", "streamable-http", "sse")
+_VALID_LOG_LEVELS = ("basic", "verbose")
 
 
 class _GarminProxy:
@@ -171,6 +173,19 @@ def _parse_transport_config() -> tuple[str, str, int]:
     http_host = os.getenv("GARMIN_MCP_HOST", "127.0.0.1")
     http_port = int(os.getenv("GARMIN_MCP_PORT", "8000"))
     return transport, http_host, http_port
+
+
+def _parse_logging_config() -> tuple[bool, str, str]:
+    """Read and validate request/response logging env vars. Raises ValueError on bad input."""
+    enabled = os.getenv("GARMIN_MCP_LOG_ENABLED", "true").strip().lower() in ("true", "1", "yes")
+    level = os.getenv("GARMIN_MCP_LOG_LEVEL", "basic").strip().lower()
+    if level not in _VALID_LOG_LEVELS:
+        raise ValueError(
+            f"Invalid GARMIN_MCP_LOG_LEVEL {level!r}; "
+            f"expected one of {', '.join(_VALID_LOG_LEVELS)}"
+        )
+    log_dir = os.getenv("GARMIN_MCP_LOG_DIR") or "~/.garminconnect/logs"
+    return enabled, level, log_dir
 
 
 class _ToolFilter:
@@ -387,6 +402,25 @@ def main():
         print(str(exc), file=sys.stderr)
         sys.exit(1)
 
+    # --- Request/response logging configuration ------------------------------
+    # On by default: logs every MCP tool call and Garmin API call to a local
+    # rotating file, so failed/odd calls can be debugged after the fact.
+    #   GARMIN_MCP_LOG_ENABLED - true (default) | false
+    #   GARMIN_MCP_LOG_LEVEL   - basic (default, names/status/timing only) | verbose (+redacted args/results)
+    #   GARMIN_MCP_LOG_DIR     - default ~/.garminconnect/logs
+    try:
+        log_enabled, log_level, log_dir = _parse_logging_config()
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+
+    request_logger = request_logging.configure_logger(log_enabled, log_level, log_dir)
+    if request_logger:
+        resolved_log_dir = token_utils.resolve_token_path(log_dir)
+        print(f"Request logging: enabled ({log_level}, {resolved_log_dir})", file=sys.stderr)
+    else:
+        print("Request logging: disabled", file=sys.stderr)
+
     # Initialize Garmin client
     garmin_client = init_api(email, password)
     if not garmin_client:
@@ -394,6 +428,11 @@ def main():
         return
 
     print("Garmin Connect client initialized successfully.", file=sys.stderr)
+
+    # Log raw Garmin API calls before _GarminProxy translates exceptions, so
+    # the log captures the original error detail.
+    if request_logger:
+        garmin_client = request_logging.GarminCallLogger(garmin_client, request_logger, verbose=log_level == "verbose")
 
     # Wrap client so runtime auth/rate-limit errors surface as clear messages
     garmin_client = _GarminProxy(garmin_client)
@@ -418,7 +457,10 @@ def main():
     # Create the MCP app, wrapped so the env-var filter can drop tools.
     # host/port only matter for the HTTP transports; stdio ignores them.
     fastmcp = FastMCP("Garmin Connect v1.0", host=http_host, port=http_port)
-    app = _ToolFilter(fastmcp, enabled_tools, disabled_tools)
+    mcp_app = fastmcp
+    if request_logger:
+        mcp_app = request_logging.ToolCallLogger(mcp_app, request_logger, verbose=log_level == "verbose")
+    app = _ToolFilter(mcp_app, enabled_tools, disabled_tools)
     if enabled_tools:
         print(f"Tool filter: allowlist of {len(enabled_tools)} tool(s).", file=sys.stderr)
     elif disabled_tools:

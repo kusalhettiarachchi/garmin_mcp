@@ -426,8 +426,35 @@ Your Garmin Connect credentials are read from environment variables:
 - `GARMIN_IS_CN`: Set to `true` to use Garmin Connect China (garmin.cn) instead of the international version (default: `false`)
 - `GARMIN_FIT_DOWNLOAD_DIR`: Default directory for downloaded activity files. When set, skips the first-run setup prompt in `download_activity_file`.
 - `GARMIN_FIT_CONFIG`: Path to the persisted download-directory config file (default: `~/.garminconnect_fit_config.json`).
+- `GARMIN_MCP_LOG_ENABLED`: `true` (default) or `false` — enable local request/response logging. See [Request/Response Logging](#requestresponse-logging).
+- `GARMIN_MCP_LOG_LEVEL`: `basic` (default) or `verbose` — see below.
+- `GARMIN_MCP_LOG_DIR`: Directory for the request/response log file (default: `~/.garminconnect/logs`).
 
 File-based secrets are useful in certain environments, such as inside a Docker container. Note that you cannot set both `GARMIN_EMAIL` and `GARMIN_EMAIL_FILE`, similarly you cannot set both `GARMIN_PASSWORD` and `GARMIN_PASSWORD_FILE`.
+
+### Request/Response Logging
+
+The server logs every MCP tool call and every underlying Garmin Connect API
+call to a local, rotating JSON-lines file — nothing is sent anywhere else.
+This is **on by default** so problems can be debugged after the fact; disable
+it with `GARMIN_MCP_LOG_ENABLED=false` if you'd rather not write anything to
+disk.
+
+- **Where**: `<GARMIN_MCP_LOG_DIR>/requests.log` (default
+  `~/.garminconnect/logs/requests.log`), rotated at 5MB with 3 backups kept.
+  The log directory is created with owner-only permissions.
+- **Detail level** (`GARMIN_MCP_LOG_LEVEL`):
+  - `basic` (default) — tool/API call name, success or error status, and
+    duration only.
+  - `verbose` — also includes the full call arguments and results, with
+    any field that looks like a credential (`password`, `token`, `secret`,
+    `authorization`, `cookie`, `oauth`) redacted. This writes more of your
+    personal health data to disk, but is far more useful for debugging why a
+    call failed or returned unexpected data.
+
+When installed as a Desktop Extension, these three options (enable, detail
+level, directory) are also exposed directly in the Claude Desktop extension
+settings UI — no environment variables to edit by hand.
 
 ### Transport
 

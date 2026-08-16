@@ -39,7 +39,10 @@
       "env": {
         "GARMINTOKENS": "${user_config.token_path}",
         "GARMIN_EMAIL": "${user_config.garmin_email}",
-        "GARMIN_PASSWORD": "${user_config.garmin_password}"
+        "GARMIN_PASSWORD": "${user_config.garmin_password}",
+        "GARMIN_MCP_LOG_ENABLED": "${user_config.log_enabled}",
+        "GARMIN_MCP_LOG_LEVEL": "${user_config.log_level}",
+        "GARMIN_MCP_LOG_DIR": "${user_config.log_dir}"
       }
     }
   },
@@ -64,6 +67,27 @@
       "description": "Your Garmin Connect password. Leave blank if you have already run garmin-mcp-auth.",
       "required": false,
       "sensitive": true
+    },
+    "log_enabled": {
+      "type": "boolean",
+      "title": "Enable local request/response logging",
+      "description": "Log every tool call and Garmin API call to a local file for debugging. Logs stay on your machine and are never sent anywhere.",
+      "required": false,
+      "default": true
+    },
+    "log_level": {
+      "type": "string",
+      "title": "Log detail level",
+      "description": "'basic' logs tool/call names, status, and timing only. 'verbose' also logs full arguments and responses (redacted for password/token-like fields) — more useful for debugging, but writes more of your personal data to disk.",
+      "required": false,
+      "default": "basic"
+    },
+    "log_dir": {
+      "type": "directory",
+      "title": "Log directory",
+      "description": "Directory where request/response logs are written.",
+      "required": false,
+      "default": "~/.garminconnect/logs"
     }
   },
   "tools": [
